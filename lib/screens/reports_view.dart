@@ -24,6 +24,9 @@ class _ReportsViewState extends State<ReportsView> {
   _Period _period = _Period.all;
   DateTimeRange? _range;
   String? _mode;
+
+  /// Admin only: limit the report to one collector (their uid).
+  String? _collector;
   String? _busy;
 
   static final _d = DateFormat('d MMM yyyy');
@@ -58,13 +61,25 @@ class _ReportsViewState extends State<ReportsView> {
         : r.start == r.end
         ? _d.format(r.start)
         : '${_d.format(r.start)} – ${_d.format(r.end)}';
-    return _mode == null ? base : '$base · $_mode only';
+    final withMode = _mode == null ? base : '$base · $_mode only';
+    return _collector == null
+        ? withMode
+        : '$withMode · by ${_collectors[_collector] ?? 'unknown'}';
   }
+
+  bool get _admin => widget.actions.user.isAdmin;
+
+  /// uid → email of everyone who has recorded an entry.
+  Map<String, String> get _collectors => {
+    for (final p in widget.items)
+      p.createdBy: p.createdByEmail.isEmpty ? 'unknown' : p.createdByEmail,
+  };
 
   List<Payment> get _filtered {
     final r = _activeRange;
     return widget.items.where((p) {
       if (_mode != null && p.mode != _mode) return false;
+      if (_collector != null && p.createdBy != _collector) return false;
       if (r == null) return true;
       final d = DateTime(p.createdAt.year, p.createdAt.month, p.createdAt.day);
       return !d.isBefore(r.start) && !d.isAfter(r.end);
@@ -91,6 +106,7 @@ class _ReportsViewState extends State<ReportsView> {
     payments: list,
     period: _periodLabel,
     generatedBy: widget.actions.user.email,
+    byCollector: _admin && _collector == null,
   );
 
   Future<void> _run(
@@ -171,6 +187,10 @@ class _ReportsViewState extends State<ReportsView> {
               Figure(label: 'Entries', value: '${s.entries}'),
               Figure(label: 'Average', value: money(s.average)),
             ]),
+            if (_admin && _collector == null && list.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _byCollector(list, s.total),
+            ],
             const SizedBox(height: 16),
             _exports(),
             const SizedBox(height: 16),
@@ -232,9 +252,139 @@ class _ReportsViewState extends State<ReportsView> {
             for (final m in AppConfig.paymentModes) (m, m),
           ],
         ),
+        if (_admin) ...[
+          const SizedBox(height: 18),
+          const FieldLabel('Collector'),
+          _collectorPicker(),
+        ],
       ],
     ),
   );
+
+  Widget _collectorPicker() {
+    final all = _collectors.entries.toList()
+      ..sort((a, b) => a.value.compareTo(b.value));
+    return PopupMenuButton<String>(
+      tooltip: 'Collector',
+      position: PopupMenuPosition.under,
+      onSelected: (v) => setState(() => _collector = v.isEmpty ? null : v),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: '',
+          height: 40,
+          child: Text('All collectors', style: AppType.sans()),
+        ),
+        for (final e in all)
+          PopupMenuItem(
+            value: e.key,
+            height: 40,
+            child: Text(e.value, style: AppType.sans()),
+          ),
+      ],
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          border: Border.all(color: AppColors.lineStrong),
+          borderRadius: BorderRadius.circular(Radii.md),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _collector == null
+                  ? 'All collectors'
+                  : _collectors[_collector] ?? 'unknown',
+              style: AppType.sans(size: 13, weight: FontWeight.w600),
+            ),
+            const SizedBox(width: 6),
+            const Icon(Icons.expand_more, size: 18, color: AppColors.ink2),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Admin: totals per collector for the current period and mode.
+  Widget _byCollector(List<Payment> list, double total) {
+    final rows = <String, (String, double, int)>{};
+    for (final p in list) {
+      final cur =
+          rows[p.createdBy] ??
+          (p.createdByEmail.isEmpty ? 'unknown' : p.createdByEmail, 0.0, 0);
+      rows[p.createdBy] = (cur.$1, cur.$2 + p.amount, cur.$3 + 1);
+    }
+    final sorted = rows.entries.toList()
+      ..sort((a, b) => b.value.$2.compareTo(a.value.$2));
+    return Panel(
+      title: 'By collector',
+      trailing: Text(
+        'Click a name for their own report',
+        style: AppType.sans(size: 12.5, color: AppColors.muted),
+      ),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Column(
+        children: [
+          for (final e in sorted) ...[
+            const Divider(),
+            InkWell(
+              onTap: () => setState(() => _collector = e.key),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 11,
+                ),
+                child: Row(
+                  children: [
+                    Initials(e.value.$1, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        e.value.$1,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppType.sans(weight: FontWeight.w600),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 90,
+                      child: Text(
+                        '${e.value.$3} ${e.value.$3 == 1 ? 'entry' : 'entries'}',
+                        textAlign: TextAlign.right,
+                        style: AppType.sans(size: 13, color: AppColors.muted),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 56,
+                      child: Text(
+                        total == 0
+                            ? ''
+                            : '${(e.value.$2 / total * 100).round()}%',
+                        textAlign: TextAlign.right,
+                        style: AppType.figures(
+                          size: 13,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 140,
+                      child: Text(
+                        money(e.value.$2),
+                        textAlign: TextAlign.right,
+                        style: AppType.figures(weight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _spinnerOr(String key, Widget child, {Color color = Colors.white}) =>
       _busy == key

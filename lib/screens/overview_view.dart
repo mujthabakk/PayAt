@@ -40,7 +40,7 @@ class OverviewView extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 5, child: _ByMode(stats: s)),
+                  Expanded(flex: 5, child: ModeBreakdown(stats: s)),
                   const SizedBox(width: 16),
                   Expanded(
                     flex: 7,
@@ -51,7 +51,7 @@ class OverviewView extends StatelessWidget {
             else ...[
               _Recent(items: items, actions: actions),
               const SizedBox(height: 16),
-              _ByMode(stats: s),
+              ModeBreakdown(stats: s),
             ],
           ],
         );
@@ -113,28 +113,42 @@ class _Hero extends StatelessWidget {
               ),
             );
           }
-          return IntrinsicHeight(
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 28, 24, 28),
-                    child: total,
-                  ),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(
-                  flex: 2,
-                  child: Container(
+          // The sunken "today" panel is painted behind the row instead of
+          // stretching it with IntrinsicHeight, which can overflow by 1px.
+          final rightW = c.maxWidth * 2 / 5;
+          return Stack(
+            children: [
+              Positioned(
+                top: 0,
+                bottom: 0,
+                right: 0,
+                width: rightW,
+                child: const DecoratedBox(
+                  decoration: BoxDecoration(
                     color: AppColors.sunken,
-                    padding: const EdgeInsets.fromLTRB(28, 28, 24, 28),
-                    alignment: Alignment.centerLeft,
-                    child: today,
+                    border: Border(left: BorderSide(color: AppColors.line)),
                   ),
                 ),
-              ],
-            ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(28, 28, 24, 28),
+                      child: total,
+                    ),
+                  ),
+                  SizedBox(
+                    width: rightW,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(28, 32, 24, 28),
+                      child: today,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           );
         },
       ),
@@ -142,9 +156,10 @@ class _Hero extends StatelessWidget {
   }
 }
 
-class _ByMode extends StatelessWidget {
+/// Totals per payment mode: a split bar, then one row per mode.
+class ModeBreakdown extends StatelessWidget {
   final PaymentStats stats;
-  const _ByMode({required this.stats});
+  const ModeBreakdown({super.key, required this.stats});
 
   @override
   Widget build(BuildContext context) {

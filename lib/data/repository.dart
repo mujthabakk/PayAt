@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide UserInfo;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/constants.dart';
+import '../models/activity.dart';
 import '../models/payment.dart';
 
 class AppUser {
@@ -30,7 +31,16 @@ abstract class Repository {
   Stream<List<Payment>> payments(AppUser user);
   Future<void> add(Payment p);
   Future<void> update(Payment p);
-  Future<void> delete(String id);
+  Future<void> delete(Payment p);
+
+  /// Records that [user] is active (and registers them the first time).
+  Future<void> touchUser(AppUser user);
+
+  /// Admin only: every registered user.
+  Stream<List<UserInfo>> users();
+
+  /// Admin only: recent activity from everyone, newest first.
+  Stream<List<Activity>> activity();
 }
 
 // ---------------------------------------------------------------------------
@@ -124,13 +134,67 @@ class FirebaseRepository implements Repository {
   }
 
   @override
-  Future<void> add(Payment p) => _col.add(p.toFirestore());
+  Future<void> add(Payment p) async {
+    await _col.add(p.toFirestore());
+    await _log('added', p);
+  }
 
   @override
-  Future<void> update(Payment p) => _col.doc(p.id).update(p.toFirestore());
+  Future<void> update(Payment p) async {
+    await _col.doc(p.id).update(p.toFirestore());
+    await _log('edited', p);
+  }
 
   @override
-  Future<void> delete(String id) => _col.doc(id).delete();
+  Future<void> delete(Payment p) async {
+    await _col.doc(p.id).delete();
+    await _log('deleted', p);
+  }
+
+  /// Activity logging never blocks or fails the real action.
+  Future<void> _log(String type, [Payment? p]) async {
+    final u = _auth.currentUser;
+    if (u == null) return;
+    try {
+      await _db.collection('activity').add({
+        'type': type,
+        'uid': u.uid,
+        'email': u.email ?? '',
+        'sn': p?.sn ?? 0,
+        'name': p?.name ?? '',
+        'amount': p?.amount ?? 0,
+        'at': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
+  }
+
+  @override
+  Future<void> touchUser(AppUser user) async {
+    try {
+      final ref = _db.collection('users').doc(user.uid);
+      final isNew = !(await ref.get()).exists;
+      await ref.set({
+        'email': user.email,
+        'lastSeen': FieldValue.serverTimestamp(),
+        if (isNew) 'joined': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (isNew) await _log('joined');
+    } catch (_) {}
+  }
+
+  @override
+  Stream<List<UserInfo>> users() => _db
+      .collection('users')
+      .snapshots()
+      .map((s) => [for (final d in s.docs) UserInfo.fromMap(d.id, d.data())]);
+
+  @override
+  Stream<List<Activity>> activity() => _db
+      .collection('activity')
+      .orderBy('at', descending: true)
+      .limit(500)
+      .snapshots()
+      .map((s) => [for (final d in s.docs) Activity.fromMap(d.id, d.data())]);
 }
 
 // ---------------------------------------------------------------------------
@@ -143,6 +207,10 @@ class DemoRepository implements Repository {
   static const _key = 'demo_payments';
   static const _userKey = 'demo_user';
   static const _accountsKey = 'demo_accounts';
+  static const _usersKey = 'demo_users';
+  static const _activityKey = 'demo_activity';
+  final _usersCtrl = StreamController<List<UserInfo>>.broadcast();
+  final _activityCtrl = StreamController<List<Activity>>.broadcast();
 
   final _authCtrl = StreamController<AppUser?>.broadcast();
   final _dataCtrl = StreamController<List<Payment>>.broadcast();
@@ -249,23 +317,100 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> add(Payment p) {
+  Future<void> add(Payment p) async {
     _items.add(
       p.copyWith(id: DateTime.now().microsecondsSinceEpoch.toString()),
     );
-    return _save();
+    await _save();
+    await _log('added', p);
   }
 
   @override
-  Future<void> update(Payment p) {
+  Future<void> update(Payment p) async {
     _items = [for (final e in _items) e.id == p.id ? p : e];
-    return _save();
+    await _save();
+    await _log('edited', p);
   }
 
   @override
-  Future<void> delete(String id) {
-    _items.removeWhere((e) => e.id == id);
-    return _save();
+  Future<void> delete(Payment p) async {
+    _items.removeWhere((e) => e.id == p.id);
+    await _save();
+    await _log('deleted', p);
+  }
+
+  List<Activity> get _activity {
+    final raw = _prefs.getString(_activityKey);
+    if (raw == null) return [];
+    return [
+      for (final e in jsonDecode(raw) as List)
+        Activity.fromMap('', Map<String, dynamic>.from(e as Map)),
+    ];
+  }
+
+  Map<String, UserInfo> get _users {
+    final raw = _prefs.getString(_usersKey);
+    if (raw == null) return {};
+    return {
+      for (final e in (jsonDecode(raw) as Map).entries)
+        e.key as String: UserInfo.fromMap(
+          e.key as String,
+          Map<String, dynamic>.from(e.value as Map),
+        ),
+    };
+  }
+
+  Future<void> _log(String type, [Payment? p]) async {
+    final u = _user;
+    if (u == null) return;
+    final list = [
+      Activity(
+        id: '${DateTime.now().microsecondsSinceEpoch}',
+        type: type,
+        uid: u.uid,
+        email: u.email,
+        sn: p?.sn ?? 0,
+        name: p?.name ?? '',
+        amount: p?.amount ?? 0,
+        at: DateTime.now(),
+      ),
+      ..._activity,
+    ].take(500).toList();
+    await _prefs.setString(
+      _activityKey,
+      jsonEncode([for (final a in list) a.toJson()]),
+    );
+    _activityCtrl.add(list);
+  }
+
+  @override
+  Future<void> touchUser(AppUser user) async {
+    final users = _users;
+    final old = users[user.uid];
+    users[user.uid] = UserInfo(
+      uid: user.uid,
+      email: user.email,
+      joined: old?.joined ?? DateTime.now(),
+      lastSeen: DateTime.now(),
+    );
+    await _prefs.setString(
+      _usersKey,
+      jsonEncode({for (final e in users.entries) e.key: e.value.toJson()}),
+    );
+    _usersCtrl.add(users.values.toList());
+    if (old == null) await _log('joined');
+  }
+
+  @override
+  Stream<List<UserInfo>> users() async* {
+    yield _users.values.toList();
+    yield* _usersCtrl.stream;
+  }
+
+  @override
+  Stream<List<Activity>> activity() async* {
+    yield _activity;
+    yield* _activityCtrl.stream;
   }
 }
 

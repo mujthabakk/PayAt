@@ -48,12 +48,24 @@ class ReportService {
     required List<Payment> payments,
     required String period,
     required String generatedBy,
+    bool byCollector = false,
   }) async {
     final stats = PaymentStats.from(payments);
     final rows = _ordered(payments);
-    const primary = PdfColor.fromInt(0xFF4F46E5);
-    const light = PdfColor.fromInt(0xFFEEF2FF);
-    const grey = PdfColor.fromInt(0xFF6B7280);
+    // Same palette as the app: ink, paper and ledger green.
+    const primary = PdfColor.fromInt(0xFF1C1B18);
+    const light = PdfColor.fromInt(0xFFF5F3EE);
+    const grey = PdfColor.fromInt(0xFF8A857C);
+
+    // Per-collector totals, largest first (admin reports only).
+    final collectors = <String, (double, int)>{};
+    for (final p in rows) {
+      final k = p.createdByEmail.isEmpty ? 'unknown' : p.createdByEmail;
+      final cur = collectors[k] ?? (0.0, 0);
+      collectors[k] = (cur.$1 + p.amount, cur.$2 + 1);
+    }
+    final collectorRows = collectors.entries.toList()
+      ..sort((a, b) => b.value.$1.compareTo(a.value.$1));
 
     // With a Unicode font, names in any language print correctly; without one
     // (offline) we fall back to plain Latin text.
@@ -195,9 +207,59 @@ class ReportService {
                   ),
               ],
             ),
+          if (byCollector && collectorRows.isNotEmpty) ...[
+            pw.SizedBox(height: 14),
+            pw.Text(
+              'BY COLLECTOR',
+              style: pw.TextStyle(
+                fontSize: 8.5,
+                color: grey,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+            pw.SizedBox(height: 4),
+            pw.TableHelper.fromTextArray(
+              headers: ['Collector', 'Entries', 'Amount'],
+              data: [
+                for (final e in collectorRows)
+                  [c(e.key), '${e.value.$2}', _num.format(e.value.$1)],
+              ],
+              headerStyle: pw.TextStyle(
+                color: grey,
+                fontWeight: pw.FontWeight.bold,
+                fontSize: 8.5,
+              ),
+              headerDecoration: const pw.BoxDecoration(
+                border: pw.Border(bottom: pw.BorderSide(color: primary)),
+              ),
+              cellStyle: const pw.TextStyle(fontSize: 9),
+              cellPadding: const pw.EdgeInsets.symmetric(
+                horizontal: 6,
+                vertical: 4,
+              ),
+              border: null,
+              columnWidths: {
+                0: const pw.FlexColumnWidth(4),
+                1: const pw.FlexColumnWidth(1),
+                2: const pw.FlexColumnWidth(1.6),
+              },
+              cellAlignments: {
+                1: pw.Alignment.centerRight,
+                2: pw.Alignment.centerRight,
+              },
+            ),
+          ],
           pw.SizedBox(height: 14),
           pw.TableHelper.fromTextArray(
-            headers: ['S.No', 'Name', 'Phone', 'Amount', 'Mode', 'Date'],
+            headers: [
+              'S.No',
+              'Name',
+              'Phone',
+              'Amount',
+              'Mode',
+              'Date',
+              if (byCollector) 'Added by',
+            ],
             data: [
               for (final p in rows)
                 [
@@ -207,6 +269,7 @@ class ReportService {
                   _num.format(p.amount),
                   c(p.mode),
                   _d.format(p.createdAt),
+                  if (byCollector) c(p.createdByEmail.split('@').first),
                 ],
             ],
             headerStyle: pw.TextStyle(
@@ -229,6 +292,7 @@ class ReportService {
               3: const pw.FlexColumnWidth(1.8),
               4: const pw.FlexColumnWidth(1.6),
               5: const pw.FlexColumnWidth(1.6),
+              if (byCollector) 6: const pw.FlexColumnWidth(1.8),
             },
             cellAlignments: {
               0: pw.Alignment.center,
@@ -288,7 +352,9 @@ class ReportService {
   static String csv(List<Payment> payments) {
     String esc(String s) =>
         s.contains(RegExp(r'[",\n]')) ? '"${s.replaceAll('"', '""')}"' : s;
-    final b = StringBuffer('S.No,Name,Phone,Amount,Payment Mode,Date,Note\n');
+    final b = StringBuffer(
+      'S.No,Name,Phone,Amount,Payment Mode,Date,Note,Added by\n',
+    );
     for (final p in _ordered(payments)) {
       b.writeln(
         [
@@ -299,6 +365,7 @@ class ReportService {
           esc(p.mode),
           _d.format(p.createdAt),
           esc(p.note),
+          esc(p.createdByEmail),
         ].join(','),
       );
     }

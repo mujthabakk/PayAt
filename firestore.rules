@@ -31,6 +31,27 @@ service cloud.firestore {
       allow delete: if isAdmin() || isOwner(resource.data);
     }
 
+    // One profile per user (email, joined, last seen). Users write only their
+    // own; the admin reads everyone's.
+    match /users/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.email == request.auth.token.email;
+      allow delete: if false;
+    }
+
+    // Activity log. Anyone signed in can append an entry about themselves;
+    // only the admin can read it. Nobody can change or remove history.
+    match /activity/{id} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.type in ['added', 'edited', 'deleted', 'joined'];
+      allow update, delete: if false;
+    }
+
     // Everything else is closed.
     match /{document=**} { allow read, write: if false; }
   }

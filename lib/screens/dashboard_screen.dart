@@ -4,11 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/theme.dart';
 import '../data/repository.dart';
+import '../models/activity.dart';
 import '../models/payment.dart';
 import '../widgets/common.dart';
 import 'entries_view.dart';
 import 'overview_view.dart';
 import 'reports_view.dart';
+import 'users_view.dart';
 
 /// Ask the Entries grid to open a row for typing: a blank new row when
 /// [payment] is null, otherwise that entry in edit mode.
@@ -70,10 +72,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   StreamSubscription<List<Payment>>? _sub;
   final _requests = ValueNotifier<EditRequest?>(null);
 
-  static const _tabs = [
+  // Admin only: registered users and the activity log.
+  List<UserInfo> _users = [];
+  List<Activity> _activity = [];
+  StreamSubscription<List<UserInfo>>? _usersSub;
+  StreamSubscription<List<Activity>>? _activitySub;
+
+  List<(IconData, IconData, String)> get _tabs => [
     (Icons.space_dashboard_outlined, Icons.space_dashboard, 'Overview'),
     (Icons.format_list_bulleted, Icons.format_list_bulleted, 'Entries'),
     (Icons.description_outlined, Icons.description, 'Reports'),
+    if (widget.user.isAdmin) (Icons.group_outlined, Icons.group, 'Users'),
   ];
 
   @override
@@ -96,10 +105,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       'try again.\n\n$e';
           }),
         );
+    widget.repo.touchUser(widget.user);
+    if (widget.user.isAdmin) {
+      _usersSub = widget.repo.users().listen(
+        (u) => setState(() => _users = u),
+        onError: (_) {},
+      );
+      _activitySub = widget.repo.activity().listen(
+        (a) => setState(() => _activity = a),
+        onError: (_) {},
+      );
+    }
   }
 
   @override
   void dispose() {
+    _usersSub?.cancel();
+    _activitySub?.cancel();
     _sub?.cancel();
     _requests.dispose();
     super.dispose();
@@ -162,7 +184,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
     if (ok != true || !mounted) return;
     try {
-      await widget.repo.delete(p.id);
+      await widget.repo.delete(p);
       if (mounted) toast(context, 'No. ${p.sn} deleted');
     } catch (e) {
       if (mounted) toast(context, 'Not deleted: $e', error: true);
@@ -223,7 +245,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       page = switch (_tab) {
         0 => OverviewView(items: _items, actions: actions),
         1 => EntriesView(items: _items, actions: actions),
-        _ => ReportsView(items: _items, actions: actions),
+        2 => ReportsView(items: _items, actions: actions),
+        _ => UsersView(
+          items: _items,
+          users: _users,
+          activity: _activity,
+          actions: actions,
+        ),
       };
     }
 

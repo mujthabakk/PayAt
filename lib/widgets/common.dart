@@ -208,21 +208,28 @@ class FigureStrip extends StatelessWidget {
         for (var i = 0; i < figures.length; i += cols) {
           final slice = figures.sublist(i, (i + cols).clamp(0, figures.length));
           if (rows.isNotEmpty) rows.add(const Divider());
+          // No IntrinsicHeight here: measuring text twice can disagree by a
+          // pixel and trigger an overflow. Cells hold the same kind of
+          // content, so their natural heights already match.
           rows.add(
-            IntrinsicHeight(
-              child: Row(
-                children: [
-                  for (var j = 0; j < cols; j++) ...[
-                    if (j > 0) const VerticalDivider(width: 1),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
-                        child: j < slice.length ? slice[j] : const SizedBox(),
-                      ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var j = 0; j < cols; j++)
+                  Expanded(
+                    child: Container(
+                      decoration: j == 0
+                          ? null
+                          : const BoxDecoration(
+                              border: Border(
+                                left: BorderSide(color: AppColors.line),
+                              ),
+                            ),
+                      padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+                      child: j < slice.length ? slice[j] : const SizedBox(),
                     ),
-                  ],
-                ],
-              ),
+                  ),
+              ],
             ),
           );
         }

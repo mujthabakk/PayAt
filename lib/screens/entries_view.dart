@@ -13,8 +13,8 @@ import 'dashboard_screen.dart';
 enum _Sort { snDesc, snAsc, amountDesc, amountAsc, name }
 
 const _sortLabels = {
+  _Sort.snAsc: 'No. 1 first',
   _Sort.snDesc: 'Newest number first',
-  _Sort.snAsc: 'Oldest number first',
   _Sort.amountDesc: 'Largest amount',
   _Sort.amountAsc: 'Smallest amount',
   _Sort.name: 'Name, A to Z',
@@ -97,7 +97,7 @@ class _EntriesViewState extends State<EntriesView> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   String? _mode;
-  _Sort _sort = _Sort.snDesc;
+  _Sort _sort = _Sort.snAsc;
   _Draft? _draft;
 
   static const _rowH = 46.0;
@@ -145,15 +145,19 @@ class _EntriesViewState extends State<EntriesView> {
     if (_draft?.isNew == true) return _focusDraft();
     _draft?.dispose();
     setState(() => _draft = _Draft.blank(sn ?? _nextSn));
-    if (_scroll.hasClients) {
-      _scroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
-    }
     _focusDraft();
+    _scrollToEnd();
   }
+
+  /// Bring the bottom of the grid (where new rows open) into view.
+  void _scrollToEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted || !_scroll.hasClients) return;
+    _scroll.animateTo(
+      _scroll.position.maxScrollExtent,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+    );
+  });
 
   void _openEdit(Payment p) {
     if (!widget.actions.canModify(p)) return;
@@ -218,6 +222,7 @@ class _EntriesViewState extends State<EntriesView> {
       final next = _nextSn > p.sn ? _nextSn : p.sn + 1;
       setState(() => _draft = _Draft.blank(next));
       _focusDraft();
+      _scrollToEnd();
     } else {
       setState(() => _draft = null);
     }
@@ -535,10 +540,6 @@ class _EntriesViewState extends State<EntriesView> {
           const Divider(),
         ];
 
-        if (d != null && d.isNew) {
-          rows.addAll(_editorRow(d, cols, w));
-        }
-
         for (final p in list) {
           if (d != null && d.original?.id == p.id) {
             rows.addAll(_editorRow(d, cols, w));
@@ -560,6 +561,11 @@ class _EntriesViewState extends State<EntriesView> {
             ),
           );
           rows.add(const Divider());
+        }
+
+        // New rows are typed in at the bottom, like the next line in a sheet.
+        if (d != null && d.isNew) {
+          rows.addAll(_editorRow(d, cols, w));
         }
 
         if (list.isEmpty && d == null) {
