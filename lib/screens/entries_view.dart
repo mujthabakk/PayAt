@@ -142,6 +142,7 @@ class _EntriesViewState extends State<EntriesView> {
   });
 
   void _openNew({int? sn}) {
+    if (!widget.actions.canAdd) return;
     if (_draft?.isNew == true) return _focusDraft();
     _draft?.dispose();
     setState(() => _draft = _Draft.blank(sn ?? _nextSn));
@@ -360,12 +361,16 @@ class _EntriesViewState extends State<EntriesView> {
             PageHeader(
               'Entries',
               caption: widget.items.isEmpty
-                  ? 'Type straight into the grid. Enter saves the row, Esc '
-                        'cancels.'
+                  ? (widget.actions.canAdd
+                        ? 'Type straight into the grid. Enter saves the row, '
+                              'Esc cancels.'
+                        : 'Entries from every user appear here.')
                   : filtering
                   ? '${list.length} of ${widget.items.length} shown'
-                  : '${widget.items.length} recorded · click a row to edit',
-              trailing: c.maxWidth >= 600
+                  : widget.actions.canAdd
+                  ? '${widget.items.length} recorded · click a row to edit'
+                  : '${widget.items.length} recorded · view only',
+              trailing: c.maxWidth >= 600 && widget.actions.canAdd
                   ? FilledButton.icon(
                       onPressed: () => _openNew(),
                       icon: const Icon(Icons.add, size: 18),
@@ -575,13 +580,18 @@ class _EntriesViewState extends State<EntriesView> {
               child: EmptyState(
                 title: widget.items.isEmpty ? 'No entries yet' : 'No matches',
                 message: widget.items.isEmpty
-                    ? 'Add a row and type the first payment straight into the grid.'
+                    ? (widget.actions.canAdd
+                          ? 'Add a row and type the first payment straight '
+                                'into the grid.'
+                          : 'Nothing has been recorded yet.')
                     : 'Nothing matches this search and mode.',
                 action: widget.items.isEmpty
-                    ? FilledButton(
-                        onPressed: () => _openNew(),
-                        child: const Text('Add the first row'),
-                      )
+                    ? !widget.actions.canAdd
+                          ? null
+                          : FilledButton(
+                              onPressed: () => _openNew(),
+                              child: const Text('Add the first row'),
+                            )
                     : OutlinedButton(
                         onPressed: () => setState(() {
                           _search.clear();
@@ -608,7 +618,12 @@ class _EntriesViewState extends State<EntriesView> {
                 ),
               ),
             ),
-            _footer(list.length, total, showAdd: d?.isNew != true),
+            _footer(
+              list.length,
+              total,
+              showAdd: widget.actions.canAdd && d?.isNew != true,
+              editing: d != null,
+            ),
           ],
         );
       },
@@ -874,7 +889,12 @@ class _EntriesViewState extends State<EntriesView> {
     ),
   );
 
-  Widget _footer(int count, double total, {required bool showAdd}) => Container(
+  Widget _footer(
+    int count,
+    double total, {
+    required bool showAdd,
+    required bool editing,
+  }) => Container(
     color: AppColors.sunken,
     padding: const EdgeInsets.fromLTRB(8, 10, 12, 14),
     child: Row(
@@ -892,7 +912,7 @@ class _EntriesViewState extends State<EntriesView> {
               ),
             ),
           )
-        else
+        else if (editing)
           Padding(
             padding: const EdgeInsets.only(left: 6, bottom: 4),
             child: Text(

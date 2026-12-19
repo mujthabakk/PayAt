@@ -185,7 +185,6 @@ class _ReportsViewState extends State<ReportsView> {
               Figure(label: 'Total', value: money(s.total)),
               Figure(label: 'People', value: '${s.persons}'),
               Figure(label: 'Entries', value: '${s.entries}'),
-              Figure(label: 'Average', value: money(s.average)),
             ]),
             if (_admin && _collector == null && list.isNotEmpty) ...[
               const SizedBox(height: 16),

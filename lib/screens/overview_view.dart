@@ -32,7 +32,6 @@ class OverviewView extends StatelessWidget {
             FigureStrip([
               Figure(label: 'People', value: '${s.persons}'),
               Figure(label: 'Entries', value: '${s.entries}'),
-              Figure(label: 'Average', value: money(s.average)),
               Figure(label: 'Largest', value: money(s.highest)),
             ]),
             const SizedBox(height: 16),
@@ -265,10 +264,12 @@ class _Recent extends StatelessWidget {
           ? EmptyState(
               title: 'No entries yet',
               message: 'Record the first payment and it will show up here.',
-              action: FilledButton(
-                onPressed: actions.add,
-                child: const Text('New entry'),
-              ),
+              action: actions.canAdd
+                  ? FilledButton(
+                      onPressed: actions.add,
+                      child: const Text('New entry'),
+                    )
+                  : null,
             )
           : Column(
               children: [

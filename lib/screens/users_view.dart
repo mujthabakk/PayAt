@@ -442,7 +442,6 @@ class _UsersViewState extends State<UsersView> {
         Figure(label: 'Collected', value: money(s.total)),
         Figure(label: 'Entries', value: '${s.entries}'),
         Figure(label: 'People', value: '${s.persons}'),
-        Figure(label: 'Average', value: money(s.average)),
       ]),
       const SizedBox(height: 16),
       Panel(
@@ -497,7 +496,7 @@ class _UsersViewState extends State<UsersView> {
       Panel(
         title: 'Entries',
         trailing: Text(
-          entries.isEmpty ? '' : 'Click to edit',
+          entries.isEmpty ? '' : 'View only',
           style: AppType.sans(size: 12.5, color: AppColors.muted),
         ),
         padding: const EdgeInsets.only(bottom: 6),
@@ -510,8 +509,8 @@ class _UsersViewState extends State<UsersView> {
                 children: [
                   for (final p in entries) ...[
                     const Divider(),
-                    InkWell(
-                      onTap: () => widget.actions.edit(p),
+                    Padding(
+                      padding: EdgeInsets.zero,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 20,

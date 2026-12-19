@@ -20,15 +20,16 @@ service cloud.firestore {
     }
 
     match /payments/{id} {
-      // Admin sees everything; other users see only their own entries.
+      // Admin sees everything but only views. Users see, add, edit and
+      // delete only their own entries.
       allow read: if isAdmin() || isOwner(resource.data);
-      allow create: if signedIn()
+      allow create: if signedIn() && !isAdmin()
         && request.resource.data.createdBy == request.auth.uid
         && validEntry(request.resource.data);
-      allow update: if (isAdmin() || isOwner(resource.data))
+      allow update: if isOwner(resource.data) && !isAdmin()
         && request.resource.data.createdBy == resource.data.createdBy
         && validEntry(request.resource.data);
-      allow delete: if isAdmin() || isOwner(resource.data);
+      allow delete: if isOwner(resource.data) && !isAdmin();
     }
 
     // One profile per user (email, joined, last seen). Users write only their

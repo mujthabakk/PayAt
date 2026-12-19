@@ -46,7 +46,9 @@ class PaymentActions {
     required this.requests,
   });
 
-  bool canModify(Payment p) => user.isAdmin || p.createdBy == user.uid;
+  /// The super admin only views. Users add, edit and delete their own.
+  bool get canAdd => !user.isAdmin;
+  bool canModify(Payment p) => !user.isAdmin && p.createdBy == user.uid;
 }
 
 class DashboardScreen extends StatefulWidget {
@@ -287,7 +289,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               tabs: _tabs,
               user: widget.user,
               onSelect: _go,
-              onAdd: _add,
+              onAdd: widget.user.isAdmin ? null : _add,
               onSignOut: _logout,
             ),
             Expanded(child: body),
@@ -310,11 +312,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       ),
       body: body,
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _add,
-        icon: const Icon(Icons.add, size: 20),
-        label: const Text('New entry'),
-      ),
+      floatingActionButton: widget.user.isAdmin
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _add,
+              icon: const Icon(Icons.add, size: 20),
+              label: const Text('New entry'),
+            ),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: AppColors.line)),
@@ -342,14 +346,14 @@ class _Sidebar extends StatelessWidget {
   final List<(IconData, IconData, String)> tabs;
   final AppUser user;
   final ValueChanged<int> onSelect;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
   final VoidCallback onSignOut;
   const _Sidebar({
     required this.tab,
     required this.tabs,
     required this.user,
     required this.onSelect,
-    required this.onAdd,
+    this.onAdd,
     required this.onSignOut,
   });
 
@@ -372,12 +376,14 @@ class _Sidebar extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 32),
-        FilledButton.icon(
-          onPressed: onAdd,
-          icon: const Icon(Icons.add, size: 18),
-          label: const Text('New entry'),
-        ),
-        const SizedBox(height: 24),
+        if (onAdd != null) ...[
+          FilledButton.icon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('New entry'),
+          ),
+          const SizedBox(height: 24),
+        ],
         for (var i = 0; i < tabs.length; i++)
           _NavItem(
             icon: tab == i ? tabs[i].$2 : tabs[i].$1,
