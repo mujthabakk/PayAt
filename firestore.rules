@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    // Must match AppConfig.adminEmail in lib/core/constants.dart
+    function isAdmin() {
+      return signedIn() && request.auth.token.email == 'admin@gmail.com';
+    }
+    function isOwner(data) { return signedIn() && data.createdBy == request.auth.uid; }
+
+    function validEntry(d) {
+      return d.keys().hasAll(['sn', 'name', 'phone', 'amount', 'mode', 'createdAt', 'createdBy'])
+        && d.sn is int && d.sn > 0
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.phone is string && d.phone.size() <= 20
+        && d.amount is number && d.amount > 0
+        && d.mode is string
+        && d.createdAt is timestamp;
+    }
+
+    match /payments/{id} {
+      // Admin sees everything; other users see only their own entries.
+      allow read: if isAdmin() || isOwner(resource.data);
+      allow create: if signedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && validEntry(request.resource.data);
+      allow update: if (isAdmin() || isOwner(resource.data))
+        && request.resource.data.createdBy == resource.data.createdBy
+        && validEntry(request.resource.data);
+      allow delete: if isAdmin() || isOwner(resource.data);
+    }
+
+    // Everything else is closed.
+    match /{document=**} { allow read, write: if false; }
+  }
+}

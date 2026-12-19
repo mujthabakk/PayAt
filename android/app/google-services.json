@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "192459827006",
+    "project_id": "payatapp-3cbd0",
+    "storage_bucket": "payatapp-3cbd0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:192459827006:android:c86ff60de4b0d8ca422e6f",
+        "android_client_info": {
+          "package_name": "com.example.payat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBf4b9n2fNtsTLWhRMLx-IFqWSrl5qz22o"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
